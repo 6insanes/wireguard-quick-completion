@@ -31,30 +31,35 @@ check() {
 }
 
 words_of() {
-    tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
+    # One candidate per line: a single candidate that happens to contain spaces
+    # must stay visible as one line instead of being split into fake matches.
+    sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
 # --- bash ------------------------------------------------------------------
+# The last argument is the word under the cursor: pass "" to emulate a trailing
+# space, or a partial word such as "u" to emulate `wg-quick u<Tab>`.
 bash_complete() {
-    local -a words=("$@")
-    COMP_WORDS=("${words[@]}" "")
-    COMP_CWORD=${#words[@]}
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(( $# - 1 ))
     COMPREPLY=()
     # shellcheck source=/dev/null
     source "$here/completions/bash/quick-completion.bash"
-    _wqc_main "${words[0]##*/}"
+    _wqc_main "${COMP_WORDS[0]##*/}"
     printf '%s\n' "${COMPREPLY[@]}"
 }
 
 if command -v bash >/dev/null 2>&1; then
     check "bash: wg-quick <Tab>" "down save strip up" \
-        "$(bash_complete wg-quick | words_of)"
+        "$(bash_complete wg-quick "" | words_of)"
+    check "bash: wg-quick u<Tab>" "up" \
+        "$(bash_complete wg-quick u | words_of)"
     check "bash: wg-quick up <Tab>" "alpha beta" \
-        "$(bash_complete wg-quick up | words_of)"
+        "$(bash_complete wg-quick up "" | words_of)"
     check "bash: awg-quick up <Tab>" "gamma" \
-        "$(bash_complete awg-quick up | words_of)"
+        "$(bash_complete awg-quick up "" | words_of)"
     check "bash: sudo wg-quick up <Tab>" "alpha beta" \
-        "$(bash_complete sudo wg-quick up | words_of)"
+        "$(bash_complete sudo wg-quick up "" | words_of)"
 fi
 
 # --- fish ------------------------------------------------------------------

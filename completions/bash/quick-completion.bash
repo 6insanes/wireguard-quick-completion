@@ -42,16 +42,18 @@ _wqc_active_names() {
 
 _wqc_reply() {
     local names="$1" cur="$2"
-    local IFS=$'\n'
-    # shellcheck disable=SC2207 # word splitting on newlines is intended
+    # Interface names never contain whitespace, so the default IFS is right:
+    # compgen -W splits its word list on IFS, and a newline-only IFS would turn
+    # "up down save strip" into a single candidate.
+    # shellcheck disable=SC2207 # word splitting on whitespace is intended
     COMPREPLY=( $(compgen -W "$names" -- "$cur") )
 }
 
 _wqc_reply_path() {
     local cur="$1"
     local -a files dirs
-    files=( $(compgen -f -X '!*.conf' -- "$cur") )
-    dirs=( $(compgen -d -- "$cur") )
+    mapfile -t files < <(compgen -f -X '!*.conf' -- "$cur")
+    mapfile -t dirs < <(compgen -d -- "$cur")
     COMPREPLY=( "${files[@]}" "${dirs[@]}" )
 }
 
