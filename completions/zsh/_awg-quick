@@ -1,0 +1,63 @@
+#compdef awg-quick
+#
+# Tab completion for awg-quick(8): interface names from /etc/amnezia/amneziawg
+# for `up`/`strip`, the interfaces that are currently up for `down`/`save`.
+#
+# The config directory is mode 700 root by default, so a plain user cannot
+# list it; `sudo -n` is tried next, which never prompts and just yields
+# nothing without a cached ticket or a NOPASSWD rule. WQC_NO_SUDO=1 disables
+# that attempt.
+
+local -a names
+local cur=$words[CURRENT]
+local -i i idx=0
+local sub dir out name
+
+for (( i = 1; i <= CURRENT; i++ )); do
+    case ${words[i]:t} in
+        wg-quick|awg-quick) idx=$i; break ;;
+    esac
+done
+(( idx )) || return 1
+
+if (( CURRENT <= idx + 1 )); then
+    compadd -- up down save strip
+    return
+fi
+
+sub=${words[idx + 1]}
+
+_wqc_conf_names() {
+    dir=${WQC_AWG_DIR:-/etc/amnezia/amneziawg}
+    if [[ -r $dir && -x $dir ]]; then
+        out=(${(f)"$(command ls -1 -- $dir 2>/dev/null)"})
+    elif [[ ${WQC_NO_SUDO:-0} != 1 ]]; then
+        out=(${(f)"$(sudo -n ls -1 -- $dir 2>/dev/null)"})
+    fi
+    for name in $out; do
+        [[ $name == *.conf ]] && print -r -- ${name%.conf}
+    done
+}
+
+_wqc_active_names() {
+    command -v awg >/dev/null 2>&1 && awg show interfaces 2>/dev/null
+}
+
+case $sub in
+    up|strip)
+        if [[ $cur == /* || $cur == ./* || $cur == ../* ]]; then
+            _path_files -g '*.conf'
+            return
+        fi
+        names=( ${(f)"$(_wqc_conf_names)"} )
+        ;;
+    down|save)
+        names=( ${(f)"$(_wqc_active_names)"} )
+        ;;
+    *)
+        return
+        ;;
+esac
+
+names=( ${names:#} )
+(( ${#names} )) && compadd -- $names

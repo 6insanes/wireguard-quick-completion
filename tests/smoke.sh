@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+#
+# Smoke test: feeds a throw-away config directory to every supported shell and
+# checks what Tab would offer. Needs bash, zsh and fish installed.
+#
+set -uo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/wg" "$tmp/awg"
+: > "$tmp/wg/alpha.conf"
+: > "$tmp/wg/beta.conf"
+: > "$tmp/awg/gamma.conf"
+
+export WQC_WG_DIR="$tmp/wg"
+export WQC_AWG_DIR="$tmp/awg"
+export WQC_NO_SUDO=1
+
+fail=0
+check() {
+    local label="$1" expected="$2" actual="$3"
+    if [[ "$expected" == "$actual" ]]; then
+        printf 'ok    %s -> [%s]\n' "$label" "$actual"
+    else
+        printf 'FAIL  %s -> [%s], expected [%s]\n' "$label" "$actual" "$expected"
+        fail=1
+    fi
+}
+
+words_of() {
+    tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
+}
+
+# --- bash ------------------------------------------------------------------
+bash_complete() {
+    local -a words=("$@")
+    COMP_WORDS=("${words[@]}" "")
+    COMP_CWORD=${#words[@]}
+    COMPREPLY=()
+    # shellcheck source=/dev/null
+    source "$here/completions/bash/quick-completion.bash"
+    _wqc_main "${words[0]##*/}"
+    printf '%s\n' "${COMPREPLY[@]}"
+}
+
+if command -v bash >/dev/null 2>&1; then
+    check "bash: wg-quick <Tab>" "down save strip up" \
+        "$(bash_complete wg-quick | words_of)"
+    check "bash: wg-quick up <Tab>" "alpha beta" \
+        "$(bash_complete wg-quick up | words_of)"
+    check "bash: awg-quick up <Tab>" "gamma" \
+        "$(bash_complete awg-quick up | words_of)"
+    check "bash: sudo wg-quick up <Tab>" "alpha beta" \
+        "$(bash_complete sudo wg-quick up | words_of)"
+fi
+
+# --- fish ------------------------------------------------------------------
+# Fish picks the first completion file named after the command, and the user
+# directory wins over the one shipped by the fish package, so our files fully
+# replace the built-in wg-quick completion.
+if command -v fish >/dev/null 2>&1; then
+    mkdir -p "$tmp/fishcfg/fish/completions"
+    cp "$here"/completions/fish/*.fish "$tmp/fishcfg/fish/completions/"
+    fish_complete() {
+        XDG_CONFIG_HOME="$tmp/fishcfg" fish -c "complete -C'$1'" 2>/dev/null | cut -f1
+    }
+    check "fish: wg-quick <Tab>" "down save strip up" \
+        "$(fish_complete 'wg-quick ' | words_of)"
+    check "fish: wg-quick up <Tab>" "alpha beta" \
+        "$(fish_complete 'wg-quick up ' | words_of)"
+    check "fish: awg-quick up <Tab>" "gamma" \
+        "$(fish_complete 'awg-quick up ' | words_of)"
+fi
+
+# --- zsh -------------------------------------------------------------------
+if command -v zsh >/dev/null 2>&1; then
+    zsh_complete() {
+        local cmd="$1" sub="$2"
+        zsh -f -c '
+            fpath=("'"$here"'/completions/zsh" $fpath)
+            autoload -Uz compinit && compinit -u -D
+            compadd() {
+                while (( $# )); do
+                    case $1 in
+                        -*) shift ;;
+                        *) print -r -- "$1"; shift ;;
+                    esac
+                done
+            }
+            words=("'"$cmd"'" "'"$sub"'" "")
+            CURRENT=3
+            _'"$cmd"' 2>/dev/null
+        ' 2>/dev/null
+    }
+    check "zsh: wg-quick up <Tab>" "alpha beta" \
+        "$(zsh_complete wg-quick up | words_of)"
+    check "zsh: awg-quick up <Tab>" "gamma" \
+        "$(zsh_complete awg-quick up | words_of)"
+fi
+
+if (( fail )); then
+    echo "smoke test failed" >&2
+    exit 1
+fi
+echo "all good"

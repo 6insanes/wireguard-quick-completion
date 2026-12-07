@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+#
+# bash-completion loader: everything lives in quick-completion.bash next to
+# this file, so nothing is loaded until `wg-quick` is completed for the first
+# time.
+_wqc_loader_dir="${BASH_SOURCE[0]%/*}"
+# shellcheck source=./quick-completion.bash
+source "${_wqc_loader_dir}/quick-completion.bash"
+unset _wqc_loader_dir
