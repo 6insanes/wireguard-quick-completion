@@ -36,6 +36,25 @@ words_of() {
     sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
+# --- installer -------------------------------------------------------------
+# A typo in a later --shell must not leave the first shell installed.
+install_test() {
+    HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" \
+        BASH_COMPLETION_USER_DIR="$tmp/bash" bash "$here/install.sh" "$@" >/dev/null 2>&1
+}
+install_test --shell bash --shell=fsh
+check "install: unsupported shell" 2 "$?"
+[[ ! -e $tmp/bash ]]
+check "install: no partial installation" 0 "$?"
+install_test --shell
+check "install: missing shell" 2 "$?"
+install_test --shell=
+check "install: empty shell" 2 "$?"
+install_test --shell bash --shell=fish
+check "install: multiple shells" 0 "$?"
+[[ -f $tmp/bash/completions/wg-quick && -f $tmp/config/fish/completions/wg-quick.fish ]]
+check "install: both shells installed" 0 "$?"
+
 # --- bash ------------------------------------------------------------------
 # The last argument is the word under the cursor: pass "" to emulate a trailing
 # space, or a partial word such as "u" to emulate `wg-quick u<Tab>`.
