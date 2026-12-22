@@ -25,11 +25,20 @@ EOF
 
 system=0
 requested=()
+# Validate every requested shell before installing any files.
+request_shell() {
+    case "$1" in
+        bash|zsh|fish) requested+=("$1") ;;
+        '') echo "--shell needs a value" >&2; exit 2 ;;
+        *) echo "unsupported shell: $1" >&2; exit 2 ;;
+    esac
+}
+
 while (( $# )); do
     case "$1" in
         --system)  system=1; shift ;;
-        --shell)   requested+=("${2:?--shell needs a value}"); shift 2 ;;
-        --shell=*) requested+=("${1#*=}"); shift ;;
+        --shell)   request_shell "${2-}"; shift 2 ;;
+        --shell=*) request_shell "${1#*=}"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -88,10 +97,6 @@ for shell in "${shells[@]}"; do
                 "$here/completions/fish/wg-quick.fish" \
                 "$here/completions/fish/awg-quick.fish" \
                 "$here/completions/fish/_wqc-helpers.fish"
-            ;;
-        *)
-            echo "unsupported shell: $shell" >&2
-            exit 2
             ;;
     esac
 done
